@@ -1,3 +1,7 @@
+# datasets
 data/rvf10k
 data/rvf5k
 data/rvf140k
+
+# python environment
+.env/
