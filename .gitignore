@@ -2,6 +2,14 @@
 data/rvf10k
 data/rvf5k
 data/rvf140k
+data/train.csv
+data/valid.csv
 
 # python environment
 .env/
+
+# uv stuff
+.python-version
+pyproject.toml
+uv.lock
+__init__.py
