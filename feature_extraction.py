@@ -5,7 +5,7 @@ Followed this tutorial (I linked the GitHub repo as well):
 https://www.youtube.com/watch?v=irAfQGi_zrQ
 https://github.com/DeepKnowledge1/ml/blob/main/Supervised_Learning/CNN/feature_extraction.py/feature_extraction_using_resnet18.ipynb
 
-PLEASE DON'T RUN THIS, ACCESS THE FEATURES IN THE data/features.npz FILE. THANKS!!!
+Run this if you want to fetch the features yourself, or just download the features.npz file. Thanks!
 """
 
 import torch
@@ -19,7 +19,7 @@ import numpy as np # we'll be dealing with everything in np
 
 from dataset import train_loader, test_loader
 
-serialize_features = True # to store the features as a file; toggle True (else I will forget)
+serialize_features = False # toggle true if you want to run it yourself I guess...
 
 # in case we want to switch between another model of ResNet
 backbones = {
@@ -113,43 +113,47 @@ def feature_extract(loader):
     # print("features: ", features.shape)
     return features, labels
 
-if __name__ == "__main__":
-    # intialize our model, and device specs
-    device = torch.device("cpu") # assuming nobody has cuda, it doesn't really matter
-    extractor = FeatureExtraction(
-        backbone_name="resnet18",
-        # layer_indices=[0,1,2,3],
-        layer_indices=[0], # for now only extract first layer of features, 64x56x56
-        device=device
-    )
+
+# intialize our model, and device specs
+device = torch.device("cpu") # assuming nobody has cuda, it doesn't really matter
+extractor = FeatureExtraction(
+    backbone_name="resnet18",
+    # layer_indices=[0,1,2,3],
+    layer_indices=[0], # for now only extract first layer of features, 64x56x56
+    device=device
+)
+
+# # test for Aaron's code
+# for images, labels in train_loader:
+#     print(images.shape)
+#     print(labels)
+
+# # channels are features in a sense, stacked on top of one another, each 
+# that means ~ 3 million features per image=data point...there has to be a better way
+# print("layer 1: ", layers[0].shape) # expected is 64 channels, each 56x56 grid
+# print("layer 2: ", layers[1].shape) # expected is 128 channels, 28x28 grid
+# print("layer 3: ", layers[2].shape) # expected is 256 channels, 14x14 grid
+# print("layer 4: ", layers[3].shape) # expected is 512 channels, 7x7 grid
+
+# ------------------------------------------------------------------
+# If you want to run the program yourself, simply import:
+# training_set, training_labels, testing_set, testing_labels
+# ------------------------------------------------------------------
+# testing with all fake images from training dataset:
+training_set, training_labels = feature_extract(train_loader)
+# print(training_set.shape)
+testing_set, testing_labels = feature_extract(test_loader)
+
+if serialize_features:
+    np.savez('data/features.npz', training=training_set, training_labels=training_labels, testing=testing_set, testing_labels=testing_labels)
     
-    # # test for Aaron's code
-    # for images, labels in train_loader:
-    #     print(images.shape)
-    #     print(labels)
-    
-    # # channels are features in a sense, stacked on top of one another, each 
-    # that means ~ 3 million features per image=data point...there has to be a better way
-    # print("layer 1: ", layers[0].shape) # expected is 64 channels, each 56x56 grid
-    # print("layer 2: ", layers[1].shape) # expected is 128 channels, 28x28 grid
-    # print("layer 3: ", layers[2].shape) # expected is 256 channels, 14x14 grid
-    # print("layer 4: ", layers[3].shape) # expected is 512 channels, 7x7 grid
-    
-    # testing with all fake images from training dataset:
-    training_set, training_labels = feature_extract(train_loader)
-    # print(training_set.shape)
-    testing_set, testing_labels = feature_extract(test_loader)
-    
-    if serialize_features:
-        np.savez('data/features.npz', training=training_set, training_labels=training_labels, testing=testing_set, testing_labels=testing_labels)
-        
-        # read documentation on how to load; example below
-        load_feats = np.load('data/features.npz') # this gives ["training", "training_labels", "testing", "testing_labels"]
-        training_set = load_feats["training"]
-        training_labels = load_feats["training_labels"]
-        print(training_set)
-        print(training_set.shape)
-        print(training_set.shape[0])
-        print(training_labels)
-        print(training_labels.shape)
-        print(training_labels.shape[0])
+    # read documentation on how to load; example below
+    load_feats = np.load('data/features.npz') # this gives ["training", "training_labels", "testing", "testing_labels"]
+    training_set = load_feats["training"]
+    training_labels = load_feats["training_labels"]
+    print(training_set)
+    print(training_set.shape)
+    print(training_set.shape[0])
+    print(training_labels)
+    print(training_labels.shape)
+    print(training_labels.shape[0])
