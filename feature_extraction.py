@@ -17,6 +17,10 @@ from PIL import Image
 import os
 import numpy as np # we'll be dealing with everything in np
 
+from dataset import train_loader, test_loader
+
+serialize_features = True # to store the features as a file; toggle True (else I will forget)
+
 # in case we want to switch between another model of ResNet
 backbones = {
     "resnet18": models.resnet18,
@@ -74,37 +78,40 @@ class FeatureExtraction(nn.Module):
             
             return embeddings, layers
 
-def feature_extract(directory, type):
+def feature_extract(loader):
     """
     Iterates through all files from specified directory (assumed to be images), and apply feature extraction functions
     defined above to return a mx64 numpy array
 
     Args:
-        directory (string): the directory where image files belong
+        loader (DataLoader): a DataLoader containing images and labels in batches of 32
 
     Returns:
-        features (np array): a mx64 numpy array filled with features for each image (~3500 per folder)
+        features (np array): a mx64 numpy array filled with features for each image (~7000 per loader)
+        label_list (np array): a mx64 numpy array fill with labels for each image
     """
+    
+    
     features = np.array([]) # every row is an image, every column is a feature
-    files = [file for file in os.scandir(directory) if file.is_file]
-    print(len(files))
-    for i, file in enumerate(files, start=1):
-        # if i>=10: break
-        img = Image.open(file.path).convert("RGB")
-        batch = transform(img).unsqueeze(0).to(device) # type: ignore
-        embeddings, layers = extractor(batch)
-        image_features = np.reshape(embeddings.numpy(), (1, 64))
-        if features.size == 0:
-            features = image_features
+    labels = np.array([])
+    for images, image_labels in loader:
+        for i in range(images.size(0)):
+            batch = images[i].unsqueeze(0).to(device)
+            embeddings, layers = extractor(batch)
+            image_features = np.reshape(embeddings.numpy(), (1, 64))
+            if features.size == 0:
+                features = image_features
+            else:
+                features = np.vstack([features, image_features])
+            print("iteration: ", i) # debugging purposes
+            print(features.shape)
+        if labels.size == 0:
+            labels = image_labels
         else:
-            features = np.vstack([features, image_features])
-        print("iteration: ", i) # debugging purposes
-        print(features.shape)
-    labels = np.array([[type] * features.shape[0]]).reshape((features.shape[0], 1))
-    features = np.hstack((features, labels))
-    print(features)
-    print("features: ", features.shape)
-    return features
+            labels = np.append(labels, image_labels)
+    # print(features)
+    # print("features: ", features.shape)
+    return features, labels
 
 if __name__ == "__main__":
     # intialize our model, and device specs
@@ -115,21 +122,11 @@ if __name__ == "__main__":
         layer_indices=[0], # for now only extract first layer of features, 64x56x56
         device=device
     )
-
-    # will need to call the preprocessing - Aaron's part, I will replace this code
-    transform = transforms.Compose([
-        transforms.Resize((224, 224)),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-    ])
-
-    # # testing with 1 image:
-    # img = Image.open("data/rvf10k/train/fake/0AS16QER71.jpg").convert("RGB")
-    # batch = transform(img).unsqueeze(0).to(device)
-    # embeddings, layers = extractor(batch)
-    # print("embeddings: ",  embeddings.shape)
-    # print(embeddings)
-    # print(np.reshape(embeddings.numpy(), (1, 64)))
+    
+    # # test for Aaron's code
+    # for images, labels in train_loader:
+    #     print(images.shape)
+    #     print(labels)
     
     # # channels are features in a sense, stacked on top of one another, each 
     # that means ~ 3 million features per image=data point...there has to be a better way
@@ -139,20 +136,20 @@ if __name__ == "__main__":
     # print("layer 4: ", layers[3].shape) # expected is 512 channels, 7x7 grid
     
     # testing with all fake images from training dataset:
-    train_fake_feats = feature_extract('data/rvf10k/train/fake', 'fake')
-    train_real_feats = feature_extract('data/rvf10k/train/real', 'real')
-    test_fake_feats = feature_extract('data/rvf10k/valid/fake', 'fake')
-    test_real_feats = feature_extract('data/rvf10k/valid/real', 'real')
+    training_set, training_labels = feature_extract(train_loader)
+    # print(training_set.shape)
+    testing_set, testing_labels = feature_extract(test_loader)
     
-    # merge train and testing sets
-    training_set = np.vstack((train_fake_feats, train_real_feats))
-    testing_set = np.vstack((test_fake_feats, test_real_feats))
+    if serialize_features:
+        np.savez('data/features.npz', training=training_set, training_labels=training_labels, testing=testing_set, testing_labels=testing_labels)
         
-    np.savez('data/features.npz', training=training_set, testing=testing_set)
-    
-    # read documentation on how to load; example below
-    load_feats = np.load('data/features.npz') # this gives ["training", "testing"]
-    training_set = load_feats["training"]
-    print(training_set)
-    print(training_set.shape)
-    print(training_set.shape[0])
+        # read documentation on how to load; example below
+        load_feats = np.load('data/features.npz') # this gives ["training", "training_labels", "testing", "testing_labels"]
+        training_set = load_feats["training"]
+        training_labels = load_feats["training_labels"]
+        print(training_set)
+        print(training_set.shape)
+        print(training_set.shape[0])
+        print(training_labels)
+        print(training_labels.shape)
+        print(training_labels.shape[0])

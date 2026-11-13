@@ -1,108 +1,165 @@
 """
 dataset.py - loading and preprocessing the dataset
-
-Citations: this starter code is from https://github.com/MichiganDataScienceTeam/W24-RvF/blob/main/starter_code/dataset.py
 """
 
-from pathlib import Path
-from typing import Union, Callable
-import pandas as pd
+from torch.utils.data import Dataset, DataLoader, Subset
+import os
+from torchvision import transforms, datasets
 import torch
-import numpy.typing as npt
-import torchvision
-from torchvision import transforms
-import imageio.v3 as iio
+from collections import Counter
+import numpy as np
+import random
 
-def preprocess(image: npt.ArrayLike) -> torch.Tensor:
-    """
-    Preprocesses an image by applying a series of transformation.
-
-    Args:
-        image (npt.ArrayLike): The input image to be preprocessed.
-
-    Returns:
-        torch.Tensor: The preprocessed image as a tensor.
-    """
-    # Convert image to tensor
-    tensor = torch.tensor(image, dtype=torch.float32)
-
-    # TODO: Edit this function to more preprocessing steps to improve model performance.
-    return tensor
-
-class RvFDataset(torch.utils.data.Dataset):
-    def __init__(
-        self,
-        split: str = "train",
-        data_directory: Union[str, Path] = "data/rvf10k",
-        preprocessor: Callable[[npt.ArrayLike], torch.Tensor] | None = None,
-    ):
-        self.data_directory = Path(data_directory)
-        self.metadata = pd.read_csv(self.data_directory / f"{split}.csv")
-
-        if preprocessor is None:
-            self.preprocessor = torchvision.transforms.ToTensor()
-        else:
-            self.preprocessor = preprocessor
-
-    def __len__(self) -> int:
-        return len(self.metadata)
-
-    def __getitem__(self, index) -> tuple[torch.Tensor, int]:
-        image_metadata = self.metadata.iloc[index]
-        path = self.data_directory / image_metadata["path"]
-        image = self.preprocessor(iio.imread(path))
-        return image, image_metadata["label"]
+RNG_SEED = 42
+random.seed(RNG_SEED)
+np.random.seed(RNG_SEED)
+torch.manual_seed(RNG_SEED)
+rng = torch.Generator().manual_seed(RNG_SEED)
 
 
-def get_loaders(
-    batch_size: int = 32,
-    preprocessor: Callable[[npt.ArrayLike], torch.Tensor] = preprocess, # TODO
-    pin_memory: bool = False,
-    data_directory: Union[str, Path] = "data/rvf10k",
-    num_workers: int | None = None,
-) -> tuple[torch.utils.data.DataLoader, torch.utils.data.DataLoader]:
-    """
-    Returns the DataLoader objects for the training and validation sets.
+do_confirm_analytics = True # toggle false if this is not wanted
+serialize_datasets = False # warning, toggling true will take VERY long. writing to disc is no joke lol
 
-    Args:
-        batch_size (int): The batch size for the DataLoader.
-        num_workers (int): The number of workers for the DataLoader. Defaults to None.
-        pin_memory (bool): Whether to pin memory in the DataLoader. Defaults to False.
-        data_directory (Union[str, Path]): The directory where the data is stored.
-        preprocessor (Callable[[npt.ArrayLike], torch.Tensor]): The preprocessor function to use.
+# ------------------------------------------------------------------
+# Data Preprocessing
+# ------------------------------------------------------------------
 
-    Returns:
-        tuple[torch.utils.data.DataLoader, torch.utils.data.DataLoader]: The DataLoader objects for the training and validation sets.
-    """
-    if num_workers is not None:
-        train_loader = torch.utils.data.DataLoader(
-            RvFDataset("train", data_directory, preprocessor),
-            batch_size=batch_size,
-            shuffle=True,
-            pin_memory=pin_memory,
-            num_workers=num_workers,
-        )
+# Define the train image preprocessing (with random augment to improve model generalization)
+train_preprocess = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.RandomHorizontalFlip(p=0.5),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], 
+                         std=[0.229, 0.224, 0.225]) # Normalize using standard ImageNet statistics
+])
 
-        val_loader = torch.utils.data.DataLoader(
-            RvFDataset("valid", data_directory, preprocessor),
-            batch_size=batch_size,
-            shuffle=False,
-            pin_memory=pin_memory,
-            num_workers=num_workers,
-        )
-    else:
-        train_loader = torch.utils.data.DataLoader(
-            RvFDataset("train", data_directory, preprocessor),
-            batch_size=batch_size,
-            shuffle=True,
-            pin_memory=pin_memory,
-        )
+# Define validate/testing dataset image preprocessing (don't random augment)
+test_preprocess = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], 
+                         std=[0.229, 0.224, 0.225])
+])
 
-        val_loader = torch.utils.data.DataLoader(
-            RvFDataset("valid", data_directory, preprocessor),
-            batch_size=batch_size,
-            shuffle=False,
-            pin_memory=pin_memory,
-        )
 
-    return train_loader, val_loader
+#### THE BELOW IS PREV CODE TO PARTITION TRAIN DIRECTORY DATASET INTO TRAIN + VALIDATION
+### CHANGELOG: we no longer partition, we keep the entire train dataset as train.
+
+
+
+
+# # ------------------------------------------------------------------
+# # Random partition of train dataset to train & validate (80% / 20% split)
+# # ------------------------------------------------------------------
+# # btw fake = 0 and real = 1 as per dataset.class_to_idx
+
+# # create the train and validate datasets and apply appropriate transformations
+# full_dataset = datasets.ImageFolder("data/rvf10k/train")
+# tmp_dataset_1 = datasets.ImageFolder("data/rvf10k/train", transform=train_preprocess)
+# tmp_dataset_2 = datasets.ImageFolder("data/rvf10k/train", transform=validate_test_preprocess)
+
+# # set seed for reproducibility
+# rng = torch.Generator().manual_seed(RNG_SEED)
+
+# num_imgs = len(full_dataset)
+
+# train_size = int(0.8 * num_imgs)
+
+# # Shuffle the indices of the dataset
+# shuffled_indices = torch.randperm(num_imgs, generator=rng).tolist()
+
+# train_indices = shuffled_indices[:train_size] # start, then up to train_size
+# validate_indices = shuffled_indices[train_size:] # train_size, then up to end
+
+# # Cut down the two datasets above to partition to train and validate
+# train_dataset = Subset(tmp_dataset_1, train_indices)
+# validate_dataset = Subset(tmp_dataset_2, validate_indices)
+
+
+
+# ------------------------------------------------------------------
+# Datasets
+# ------------------------------------------------------------------
+train_dataset = datasets.ImageFolder(
+    "data/rvf10k/train", 
+    transform=train_preprocess
+)
+test_dataset = datasets.ImageFolder(
+    "data/rvf10k/test",
+    transform=test_preprocess
+)
+
+# ------------------------------------------------------------------
+# Create DataLoaders
+# ------------------------------------------------------------------
+# decrease batch_size if your computer is a potato
+train_loader = DataLoader(
+    train_dataset,
+    batch_size=32,
+    shuffle=True,
+    generator=rng
+)
+
+# validate_loader = DataLoader(
+#     validate_dataset,
+#     batch_size=32,
+#     shuffle=False
+# )
+
+test_loader = DataLoader(
+    test_dataset,
+    batch_size=32,
+    shuffle=False
+)
+
+# ------------------------------------------------------------------
+# Print/confirm dataset analytics
+# ------------------------------------------------------------------
+
+if do_confirm_analytics:
+    # print out number of real/fake images in the train/test datasets
+    print("Class labels:", train_dataset.class_to_idx)
+    print(f"Image Count:\n\t- Train: {len(train_dataset)}\n\t- Test: {len(test_dataset)}")
+    # train_labels = [
+    #     full_dataset.targets[i]
+    #     for i in train_indices
+    # ]
+    # val_labels = [
+    #     full_dataset.targets[i]
+    #     for i in validate_indices
+    # ]
+    # print("Number of real/fake images in train/val:")
+    # print("Train:", Counter(train_labels))
+    # print("Validation:", Counter(val_labels))
+
+# ------------------------------------------------------------------
+# Save datasets to file for Jolie :(
+# ------------------------------------------------------------------
+def save_dataset(loader, filename):
+    # when iter. through the loader, it gives batches of 32 (image, label)
+    images_list = []
+    labels_list = []
+
+    for images, labels in loader:
+        images_list.append(images)
+        labels_list.append(labels)
+
+    # concat images_list = [batch1, batch2, batch3, ...] into one big tensor of images = [batch1batch2batch3...]
+    images = torch.cat(images_list)
+    labels = torch.cat(labels_list)
+    # serialize as dict
+    torch.save({
+        "images": images,
+        "labels": labels
+    }, filename)
+
+    print(f"Saved {filename}")
+
+# Save all three datasets
+if serialize_datasets:
+    print("saving....")
+    os.makedirs("data/preprocessed", exist_ok=True)
+    save_dataset(train_loader, "data/preprocessed/train.pt")
+    # save_dataset(validate_loader, "data/preprocessed/validation.pt")
+    save_dataset(test_loader, "data/preprocessed/test.pt")
+    print("successfully saved. exiting.")

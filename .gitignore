@@ -5,9 +5,11 @@ data/rvf140k
 data/train.csv
 data/valid.csv
 data/features.npz
+data/preprocessed
 
 # python environment
 .env/
+__pycache__/
 
 # uv stuff
 .python-version
