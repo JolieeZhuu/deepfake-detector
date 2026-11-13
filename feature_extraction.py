@@ -74,7 +74,7 @@ class FeatureExtraction(nn.Module):
             
             return embeddings, layers
 
-def feature_extract(directory):
+def feature_extract(directory, type):
     """
     Iterates through all files from specified directory (assumed to be images), and apply feature extraction functions
     defined above to return a mx64 numpy array
@@ -89,6 +89,7 @@ def feature_extract(directory):
     files = [file for file in os.scandir(directory) if file.is_file]
     print(len(files))
     for i, file in enumerate(files, start=1):
+        # if i>=10: break
         img = Image.open(file.path).convert("RGB")
         batch = transform(img).unsqueeze(0).to(device)
         embeddings, layers = extractor(batch)
@@ -99,6 +100,8 @@ def feature_extract(directory):
             features = np.vstack([features, image_features])
         print("iteration: ", i) # debugging purposes
         print(features.shape)
+    labels = np.array([[type] * features.shape[0]]).reshape((features.shape[0], 1))
+    features = np.hstack((features, labels))
     print(features)
     print("features: ", features.shape)
     return features
@@ -136,15 +139,20 @@ if __name__ == "__main__":
     # print("layer 4: ", layers[3].shape) # expected is 512 channels, 7x7 grid
     
     # testing with all fake images from training dataset:
-    train_fake_feats = feature_extract('data/rvf10k/train/fake')
-    train_real_feats = feature_extract('data/rvf10k/train/real')
-    test_fake_feats = feature_extract('data/rvf10k/valid/fake')
-    test_real_feats = feature_extract('data/rvf10k/valid/real')
+    train_fake_feats = feature_extract('data/rvf10k/train/fake', 'fake')
+    train_real_feats = feature_extract('data/rvf10k/train/real', 'real')
+    test_fake_feats = feature_extract('data/rvf10k/valid/fake', 'fake')
+    test_real_feats = feature_extract('data/rvf10k/valid/real', 'real')
     
-    np.savez('data/features.npz', train_fake_feats=train_fake_feats, train_real_feats=train_real_feats, test_fake_feats=test_fake_feats, test_real_feats=test_real_feats)
+    # merge train and testing sets
+    training_set = np.vstack((train_fake_feats, train_real_feats))
+    testing_set = np.vstack((test_fake_feats, test_real_feats))
+        
+    np.savez('data/features.npz', training=training_set, testing=testing_set)
     
     # read documentation on how to load; example below
-    # load_train_feats = np.load('data/features.npz') # this gives ["train_fake_feats", "train_real_feats", "test_fake_feats", "test_real_feats"]
-    # loaded_train_fake_feats = load_train_feats["train_fake_feats"]
-    # print(loaded_train_fake_feats)
-    # print(loaded_train_fake_feats.shape)
+    load_feats = np.load('data/features.npz') # this gives ["training", "testing"]
+    training_set = load_feats["training"]
+    print(training_set)
+    print(training_set.shape)
+    print(training_set.shape[0])
