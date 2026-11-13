@@ -91,7 +91,7 @@ def feature_extract(directory, type):
     for i, file in enumerate(files, start=1):
         # if i>=10: break
         img = Image.open(file.path).convert("RGB")
-        batch = transform(img).unsqueeze(0).to(device)
+        batch = transform(img).unsqueeze(0).to(device) # type: ignore
         embeddings, layers = extractor(batch)
         image_features = np.reshape(embeddings.numpy(), (1, 64))
         if features.size == 0:
