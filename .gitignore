@@ -4,6 +4,7 @@ data/rvf5k
 data/rvf140k
 data/train.csv
 data/valid.csv
+data/preprocessed
 
 # python environment
 .env/
