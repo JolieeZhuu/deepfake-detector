@@ -11,10 +11,7 @@ Run this if you want to fetch the features yourself, or just download the featur
 import torch
 import torch.nn.functional as F
 import torch.nn as nn
-from torchvision import transforms
 from torchvision import models
-from PIL import Image
-import os
 import numpy as np # we'll be dealing with everything in np
 
 from dataset import train_loader, test_loader
