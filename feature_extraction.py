@@ -19,7 +19,7 @@ import numpy as np # we'll be dealing with everything in np
 
 from dataset import train_loader, test_loader
 
-serialize_features = False # toggle true if you want to run it yourself I guess...
+serialize_features = False # toggle true if you want to run it yourself
 
 # in case we want to switch between another model of ResNet
 backbones = {
@@ -60,21 +60,19 @@ class FeatureExtraction(nn.Module):
             batch = self.backbone.relu(batch)
             batch = self.backbone.maxpool(batch)
             
-            layer1 = self.backbone.layer1(batch)
-            layer2 = self.backbone.layer2(layer1)
-            layer3 = self.backbone.layer3(layer2)
-            layer4 = self.backbone.layer4(layer3)
-            layers = [layer1,layer2,layer3,layer4]
+            gap = nn.AdaptiveAvgPool2d((1,1)) # average every data point within the grid, i.e. 56x56
+            
+            layer1 = self.backbone.layer1(batch) # expected is 64 channels, each 56x56 grid
+            layer2 = self.backbone.layer2(layer1) # expected is 128 channels, 28x28 grid
+            layer3 = self.backbone.layer3(layer2) # expected is 256 channels, 14x14 grid
+            layer4 = self.backbone.layer4(layer3) # expected is 512 channels, 7x7 grid
+            layers = [gap(layer1),gap(layer2),gap(layer3),gap(layer4)] # apply averaging before concatenating, since different grid sizes
             
             if self.layer_indices is not None:
                 layers = [layers[i] for i in self.layer_indices] # will add any additional layers from what we created
             if layer_hook:
                 layers = [layer_hook(layer) for layer in layers]
             embeddings = concatenate_layers(layers) # merges all layers together
-            
-            # pretty important thing to do; since 1 layer assumed, simply apply GAP like so
-            gap = nn.AdaptiveAvgPool2d((1,1)) # average all 56x56 (assume one layer)
-            embeddings = gap(embeddings)
             
             return embeddings, layers
 
@@ -94,23 +92,21 @@ def feature_extract(loader):
     
     features = np.array([]) # every row is an image, every column is a feature
     labels = np.array([])
-    for images, image_labels in loader:
+    for batch_iter, (images, image_labels) in enumerate(loader, start=1):
+        print("batch iteration: ", batch_iter) # debugging purposes
+        print("feature shape: ", features.shape)
         for i in range(images.size(0)):
             batch = images[i].unsqueeze(0).to(device)
             embeddings, layers = extractor(batch)
-            image_features = np.reshape(embeddings.numpy(), (1, 64))
+            image_features = np.reshape(embeddings.numpy(), (1, embeddings.size(1)))
             if features.size == 0:
                 features = image_features
             else:
                 features = np.vstack([features, image_features])
-            print("iteration: ", i) # debugging purposes
-            print(features.shape)
         if labels.size == 0:
             labels = image_labels
         else:
             labels = np.append(labels, image_labels)
-    # print(features)
-    # print("features: ", features.shape)
     return features, labels
 
 
@@ -118,42 +114,44 @@ def feature_extract(loader):
 device = torch.device("cpu") # assuming nobody has cuda, it doesn't really matter
 extractor = FeatureExtraction(
     backbone_name="resnet18",
-    # layer_indices=[0,1,2,3],
-    layer_indices=[0], # for now only extract first layer of features, 64x56x56
+    layer_indices=[0,1,2,3], # more layers, more specificities in our features
     device=device
 )
-
-# # test for Aaron's code
-# for images, labels in train_loader:
-#     print(images.shape)
-#     print(labels)
-
-# # channels are features in a sense, stacked on top of one another, each 
-# that means ~ 3 million features per image=data point...there has to be a better way
-# print("layer 1: ", layers[0].shape) # expected is 64 channels, each 56x56 grid
-# print("layer 2: ", layers[1].shape) # expected is 128 channels, 28x28 grid
-# print("layer 3: ", layers[2].shape) # expected is 256 channels, 14x14 grid
-# print("layer 4: ", layers[3].shape) # expected is 512 channels, 7x7 grid
 
 # ------------------------------------------------------------------
 # If you want to run the program yourself, simply import:
 # training_set, training_labels, testing_set, testing_labels
 # ------------------------------------------------------------------
-# testing with all fake images from training dataset:
-training_set, training_labels = feature_extract(train_loader)
-# print(training_set.shape)
-testing_set, testing_labels = feature_extract(test_loader)
+print("="*50)
+print("EXTRACTING FEATURES FOR TRAINING DATA SET")
+print("="*50)
+training_set, training_labels = feature_extract(train_loader) # expect to load 7000 rows
+print("="*50)
+print("EXTRACTING COMPLETE - TRAINING")
+print("="*50)
+print("="*50)
+print("EXTRACTING FEATURES FOR TESTING DATA SET")
+print("="*50)
+testing_set, testing_labels = feature_extract(test_loader) # expect to load 3000 rows
+print("="*50)
+print("EXTRACTING COMPLETE - TESTING")
+print("="*50)
 
 if serialize_features:
     np.savez('data/features.npz', training=training_set, training_labels=training_labels, testing=testing_set, testing_labels=testing_labels)
+    print("="*60)
+    print("Features stored successfully to file: data/features.npz")
+    print("="*60)
     
     # read documentation on how to load; example below
+    print("TEST 1: training_set")
     load_feats = np.load('data/features.npz') # this gives ["training", "training_labels", "testing", "testing_labels"]
     training_set = load_feats["training"]
     training_labels = load_feats["training_labels"]
-    print(training_set)
     print(training_set.shape)
-    print(training_set.shape[0])
-    print(training_labels)
+    
+    print("TEST 2: training_labels")
     print(training_labels.shape)
-    print(training_labels.shape[0])
+    
+    print("TEST 3: testing_set")
+    print(load_feats["testing"].shape)
