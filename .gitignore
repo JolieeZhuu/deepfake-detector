@@ -13,6 +13,4 @@ __pycache__/
 
 # uv stuff
 .python-version
-pyproject.toml
-uv.lock
 __init__.py
