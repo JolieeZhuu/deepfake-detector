@@ -2,6 +2,10 @@ import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
 import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
+import time
+
+TEST_KNN_UNMODIFIED = False
+TEST_KNN_SCALED = True
 
 # from A3
 def standard_scaler(
@@ -56,6 +60,56 @@ def standard_scaler(
         return X_train_scaled
 
     X_test_scaled = (X_test - mean) / (stdev + 1e-6)
+    return (X_train_scaled, X_test_scaled)
+
+def min_max_scaler(
+        X_train: np.ndarray,
+        X_test: np.ndarray | None=None
+) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
+    """Return features scaled to [0, 1] range using
+       the minimum and maximum values computed from the training set only.
+
+    Precondition
+    ------------
+        X_train is 2D with at least one row, and if X_test is
+        given, X_test.shape[1] == X_train.shape[1]
+
+    Parameters
+    ----------
+    X_train
+        Shape (n_samples, n_features)
+        Training feature matrix. Min and max are computed from this.
+    X_test
+        Shape (m_samples, n_features)
+        Test feature matrix. Transformed using training statistics.
+
+    Returns
+    -------
+    X_train_scaled or (X_train_scaled, X_test_scaled)
+        X_train_scaled
+            Shape (n_samples, n_features)
+            Scaled training features with values in [0, 1].
+    X_test_scaled
+        Shape (m_samples, n_features), optional
+        Scaled test features using training min and max. Values may fall
+        outside [0, 1] if test data contains values outside the training range.
+
+    Notes
+    -----
+    Min and max are computed from training data only to prevent data leakage.
+    Unlike StandardScaler, MinMaxScaler is sensitive to outliers since a single
+    extreme value shifts the min or max and compresses all other values.
+    """
+    # X_train.shape: (N, D)
+    mini = np.min(X_train, axis=0).reshape((1,-1)) # shape: (1, D)
+    maxi = np.max(X_train, axis=0).reshape((1,-1)) # shape: (1, D)
+
+    X_train_scaled = (X_train - mini) / (maxi - mini + 1e-6)
+
+    if (X_test is None):
+        return X_train_scaled
+
+    X_test_scaled = (X_test - mini) / (maxi - mini + 1e-6)
     return (X_train_scaled, X_test_scaled)
 
 # from A3
@@ -119,5 +173,28 @@ if __name__ == "__main__":
     print(testing.shape)
     print(testing_labels.shape)
     X_train, X_val, y_train, y_val = train_test_split(training, training_labels, test_size=0.2)
-    k_values, train_scores, val_scores, best_model = train_KNN(X_train, y_train, X_val, y_val)
-    visualize_train_test(k_values, train_scores, val_scores, "unmodified CNN")
+
+    if TEST_KNN_UNMODIFIED:
+        start = time.perf_counter()
+        k_values, train_scores, val_scores, _ = train_KNN(X_train, y_train, X_val, y_val)
+        end = time.perf_counter()
+        print("Unmodified KNN")
+        print(f"Training took {end - start:.4f} seconds")
+        visualize_train_test(k_values, train_scores, val_scores, "unmodified CNN")
+        print(f"Best K: {k_values[np.argmax(val_scores)]} \t Accuracy: {max(val_scores)}")
+    if TEST_KNN_SCALED:
+        start = time.perf_counter()
+        X_train_std, X_val_std = standard_scaler(X_train, X_val)
+        k_values_std, train_scores_std, val_scores_std, _ = train_KNN(X_train_std, y_train, X_val_std, y_val)
+        end = time.perf_counter()
+        print("Standard Scaled KNN")
+        print(f"Training took {end - start:.4f} seconds")
+        print(f"Best K: {k_values_std[np.argmax(val_scores_std)]} \t Accuracy: {max(val_scores_std)}")
+
+        start = time.perf_counter()
+        X_train_mm, X_val_mm = standard_scaler(X_train, X_val)
+        k_values_mm, train_scores_mm, val_scores_mm, _ = train_KNN(X_train_mm, y_train, X_val_mm, y_val)
+        end = time.perf_counter()
+        print("MinMax Scaled KNN")
+        print(f"Training took {end - start:.4f} seconds")
+        print(f"Best K: {k_values_mm[np.argmax(val_scores_mm)]} \t Accuracy: {max(val_scores_mm)}")
