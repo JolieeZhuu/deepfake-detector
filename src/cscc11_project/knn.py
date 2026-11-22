@@ -1,11 +1,13 @@
 import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
-import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
+from sklearn.decomposition import PCA
+import matplotlib.pyplot as plt
 import time
 
 TEST_KNN_UNMODIFIED = False
-TEST_KNN_SCALED = True
+TEST_KNN_SCALED = False
+TEST_KNN_PCA = True
 
 # from A3
 def standard_scaler(
@@ -198,3 +200,42 @@ if __name__ == "__main__":
         print("MinMax Scaled KNN")
         print(f"Training took {end - start:.4f} seconds")
         print(f"Best K: {k_values_mm[np.argmax(val_scores_mm)]} \t Accuracy: {max(val_scores_mm)}")
+    if TEST_KNN_PCA:
+        # TODO: maybe graph this?
+        X_train_std, X_val_std = standard_scaler(X_train, X_val)
+        dimensions = 512
+        best_dim = 512
+        best_acc = 0
+        dim_vals = []
+        acc_vals = []
+
+        while dimensions >= 8:
+            print(f"Testing KNN with PCA reducing dimensions to {dimensions}")
+
+            start = time.perf_counter()
+            pca = PCA(dimensions)
+            X_train_pca = pca.fit_transform(X_train_std)
+            X_val_pca = pca.transform(X_val_std)
+            k_values_pca, train_scores_pca, val_scores_pca, _ = train_KNN(X_train_pca, y_train, X_val_pca, y_val)
+            end = time.perf_counter()
+
+            print(f"Training took {end - start:.4f} seconds")
+            print(f"Best K: {k_values_pca[np.argmax(val_scores_pca)]} \t Accuracy: {max(val_scores_pca)}")
+            dim_vals.append(dimensions)
+            acc_vals.append(max(val_scores_pca))
+
+            if max(val_scores_pca) > best_acc:
+                best_acc = max(val_scores_pca)
+                best_dim = dimensions
+
+            dimensions //= 2
+
+        print(f"best accuracy of {best_acc:.4f} was attained with {best_dim} dimensions.")
+        plt.plot(dim_vals, acc_vals)
+        plt.xscale("log")
+        plt.xlabel("number of dimensions")
+        plt.ylabel("accuracy")
+        plt.title(f'Effect of reducing dimensions on accuracy for KNN')
+        plt.axvline(x=best_dim, color='red', linestyle=':', linewidth=2, label='optimal dim')
+        plt.legend()
+        plt.show()
