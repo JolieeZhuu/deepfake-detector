@@ -2,6 +2,9 @@ import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import cross_validate
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.kernel_approximation import RBFSampler
 import matplotlib.pyplot as plt
 
 def standard_scaler(X_train: np.ndarray, 
@@ -31,6 +34,25 @@ def min_max_scaler(X_train: np.ndarray, X_test: np.ndarray | None = None):
     X_test_scaled = (X_test - X_train_min) / (X_train_max - X_train_min + 1e-6)
     
     return (X_train_scaled, X_test_scaled)
+
+# def polynomial_pipeline(X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray):
+#     # pca = PCA(X_train.shape[1])
+#     # X_train_pca = pca.fit_transform(X_train)
+#     # X_val_pca = pca.transform(X_val_std)
+#     model_poly = make_pipeline(StandardScaler(), PCA(X_train.shape[1]), PolynomialFeatures(degree=1), LogisticRegression(max_iter=1000))
+#     model_poly.fit(X_train, y_train)
+    
+#     # now we predict
+#     res = model_poly.predict(X_test)
+#     return res
+
+# def rbf_pipeline(X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray): 
+#     model_poly = make_pipeline(StandardScaler(), RBFSampler(gamma=0.00000000001, random_state=10), LogisticRegression(max_iter=1000))
+#     model_poly.fit(X_train, y_train)
+    
+#     # now we predict
+#     res = model_poly.predict(X_test)
+#     return res
 
 def train_lr(X_train: np.ndarray, 
             y_train: np.ndarray,
@@ -83,29 +105,3 @@ def analyze_model_performance(y_true, y_pred):
     print(f"Accuracy: {accuracy:.4f}")
     
     # return {"accuracy": accuracy}
-
-if __name__ == "__main__":
-    print("---------------------------")
-    print("LR Classification Model")
-    print("---------------------------")
-    
-    # Fetch dataset (from features.npz)
-    load_feats = np.load('data/features.npz')
-    X_train = load_feats["training"]
-    y_train = load_feats["training_labels"]
-    X_test = load_feats["testing"]
-    y_test = load_feats["testing_labels"]
-    print("Dataset loading completed!")
-    
-    # Initialize model and scale (sorry I kinda put everything in one class lol)
-    C_values = np.logspace(-3, 3, 20)
-    X_train_ss, X_test_ss = standard_scaler(X_train=X_train, X_test=X_test)
-    X_train_mm, X_test_mm = min_max_scaler(X_train=X_train, X_test=X_test)
-    print("Dataset scaling completed!")
-    
-    optimal_C_ss, val_scores_ss, training_results_ss = train_lr(X_train=X_train_ss, y_train=y_train, C_values=C_values)
-    optimal_C_mm, val_scores_mm, training_results_mm = train_lr(X_train=X_train_mm, y_train=y_train, C_values=C_values)
-    print("LR training completed!")
-    
-    visualize_train_test_errors(training_results_ss['train_scores'], val_scores_ss, C_values)
-    visualize_train_test_errors(training_results_mm['train_scores'], val_scores_mm, C_values)
