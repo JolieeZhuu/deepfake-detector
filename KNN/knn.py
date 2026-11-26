@@ -7,7 +7,7 @@ import time
 
 TEST_KNN_UNMODIFIED = False
 TEST_KNN_SCALED = False
-TEST_KNN_PCA = True
+TEST_KNN_PCA = False
 
 # from A3
 def standard_scaler(
@@ -165,7 +165,7 @@ def visualize_train_test(values, train_scores, test_scores, feature_name, model_
 
 # for testing
 if __name__ == "__main__":
-    with np.load("data/features.npz") as data:
+    with np.load("../data/features.npz") as data:
         training = data["training"]
         training_labels = data["training_labels"]
         testing = data["testing"]
@@ -194,14 +194,13 @@ if __name__ == "__main__":
         print(f"Best K: {k_values_std[np.argmax(val_scores_std)]} \t Accuracy: {max(val_scores_std)}")
 
         start = time.perf_counter()
-        X_train_mm, X_val_mm = standard_scaler(X_train, X_val)
+        X_train_mm, X_val_mm = min_max_scaler(X_train, X_val)
         k_values_mm, train_scores_mm, val_scores_mm, _ = train_KNN(X_train_mm, y_train, X_val_mm, y_val)
         end = time.perf_counter()
         print("MinMax Scaled KNN")
         print(f"Training took {end - start:.4f} seconds")
         print(f"Best K: {k_values_mm[np.argmax(val_scores_mm)]} \t Accuracy: {max(val_scores_mm)}")
     if TEST_KNN_PCA:
-        # TODO: maybe graph this?
         X_train_std, X_val_std = standard_scaler(X_train, X_val)
         dimensions = 512
         best_dim = 512
