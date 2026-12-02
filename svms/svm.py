@@ -6,6 +6,8 @@ from sklearn.model_selection import cross_validate, PredefinedSplit
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.model_selection import train_test_split
+import matplotlib.pyplot as plt
+import pandas as pd
 
 # TODO: test linear, RBF, and Polynomial kernel mapping!!!
 RANDOM_STATE = 42
@@ -36,7 +38,7 @@ def train_svm_linear(X_train, y_train, X_val, y_val, C_values):
         {'C': C_values}
     ]
     svm_model = LinearSVC()
-    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds) # default is 5-fold?
+    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True) # default is 5-fold?
     
     X = np.vstack((X_train, X_val))
     y = np.hstack((y_train, y_val))
@@ -64,7 +66,7 @@ def train_svm_rbf(X_train, y_train, X_val, y_val, C_values, gamma_values):
         }
     ]
     svm_model = SVC()
-    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds)
+    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True)
     
     # we need to combine our train+val
     X = np.vstack((X_train, X_val))
@@ -87,13 +89,40 @@ def train_svm_poly(X_train, y_train, X_val, y_val, C_values, degrees, gamma_valu
         }
     ]
     svm_model = SVC()
-    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds)
+    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True)
     
     # we need to combine our train+val
     X = np.vstack((X_train, X_val))
     y = np.hstack((y_train, y_val))
     clf.fit(X, y)
     return clf
+
+def return_train_test_scores(df, parameter: str):
+    # test scores
+    series1 = df.groupby([parameter])['mean_test_score'].max() # find the row values associated with these
+    test_scores = series1.to_numpy()
+    
+    # train scores
+    filtered_df = df[df['mean_test_score'].isin(test_scores)] # there may be values that are the same!
+    # print(filtered_df)
+    
+    # technically, you should find the exact train scores associated to the C and gamma row
+    series2 = filtered_df.groupby([parameter])['mean_train_score'].max() 
+    train_scores = series2.to_numpy()
+    return train_scores, test_scores
+
+def visualize_train_test_errors(train_scores, test_scores, parameter_values, x_label, title):
+    plt.figure(figsize=(10, 6))
+    plt.plot(parameter_values, train_scores, label='Training Accuracy', color='red', linestyle='-')
+    plt.plot(parameter_values, test_scores, label='Validation Accuracy', color='blue', linestyle='--')
+
+    plt.xlabel(x_label)
+    plt.ylabel('Accuracy')
+    plt.title(title)
+    plt.xscale('log')
+    plt.legend()
+
+    plt.show()
 
 def analyze_model_performance(y_true, y_pred):
     accuracy = accuracy_score(y_true, y_pred, normalize=True)
