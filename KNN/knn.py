@@ -146,7 +146,7 @@ def visualize_train_test(values, train_scores, test_scores, feature_name, model_
     if model_name == "KNN":
         plt.xscale('symlog', linthresh=33, linscale=1)
         plt.xlabel('K')
-        plt.title(f'Effect of K on accuracy for KNN {feature_name}')
+        plt.title(f'Effect of K on accuracy for {feature_name} KNN')
         plt.axvline(x=values[np.argmax(test_scores)], color='red', linestyle=':', linewidth=2, label='optimal K')
     ax.legend()
 
