@@ -103,8 +103,8 @@ def min_max_scaler(
     extreme value shifts the min or max and compresses all other values.
     """
     # X_train.shape: (N, D)
-    mini = np.min(X_train, axis=0).reshape((1,-1)) # shape: (1, D)
-    maxi = np.max(X_train, axis=0).reshape((1,-1)) # shape: (1, D)
+    mini = X_train.min(axis=0) # shape: (1, D)
+    maxi = X_train.max(axis=0) # shape: (1, D)
 
     X_train_scaled = (X_train - mini) / (maxi - mini + 1e-6)
 
@@ -117,12 +117,8 @@ def min_max_scaler(
 # from A3
 def get_k_values(n: int):
     sqrt_n = int(np.sqrt(n))
-    # linear search up to sqrt(n), then log search up from there, just in case
-    k_values = np.concatenate([
-        np.arange(1, sqrt_n, 2),
-        np.logspace(np.log10(sqrt_n), np.log10(n//2), 20)
-    ]).astype(int)
-    k_values = np.unique(k_values)
+    # linear search up to sqrt(n), from our findings in A3
+    k_values = np.arange(1, sqrt_n, 2)
     return k_values
 
 def train_KNN(X_train, y_train, X_test, y_test):
@@ -139,7 +135,6 @@ def train_KNN(X_train, y_train, X_test, y_test):
         test_scores.append(model.score(X_test, y_test))
 
     best_k = k_values[np.argmax(test_scores)]
-    best_model = KNeighborsClassifier(best_k)
 
     return k_values, train_scores, test_scores
 
