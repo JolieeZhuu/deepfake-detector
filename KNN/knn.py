@@ -117,6 +117,7 @@ def min_max_scaler(
 # from A3
 def get_k_values(n: int):
     sqrt_n = int(np.sqrt(n))
+    # linear search up to sqrt(n), then log search up from there, just in case
     k_values = np.concatenate([
         np.arange(1, sqrt_n, 2),
         np.logspace(np.log10(sqrt_n), np.log10(n//2), 20)
@@ -129,6 +130,7 @@ def train_KNN(X_train, y_train, X_test, y_test):
     k_values = get_k_values(n)
     train_scores, test_scores = [], []
 
+    # Find the best hyperparameter K
     for k in k_values:
         model = KNeighborsClassifier(int(k))
 
@@ -138,7 +140,8 @@ def train_KNN(X_train, y_train, X_test, y_test):
 
     best_k = k_values[np.argmax(test_scores)]
     best_model = KNeighborsClassifier(best_k)
-    return k_values, train_scores, test_scores, best_model
+
+    return k_values, train_scores, test_scores
 
 def visualize_train_test(values, train_scores, test_scores, feature_name, model_name="KNN"):
     _, ax = plt.subplots()
@@ -150,15 +153,6 @@ def visualize_train_test(values, train_scores, test_scores, feature_name, model_
         plt.xlabel('K')
         plt.title(f'Effect of K on accuracy for KNN {feature_name}')
         plt.axvline(x=values[np.argmax(test_scores)], color='red', linestyle=':', linewidth=2, label='optimal K')
-    elif model_name == "RF":
-        plt.xlabel('min_samples_leaf')
-        plt.title(f'Effect of min leaf size on accuracy for RF {feature_name}')
-        plt.axvline(x=values[np.argmax(test_scores)], color='red', linestyle=':', linewidth=2, label='optimal min leaf size')
-    elif model_name == "LR":
-        plt.xscale('log')
-        plt.xlabel('C (inverse regularization coeff)')
-        plt.title(f'Effect of reducing regularization on accuracy for LR {feature_name}')
-        plt.axvline(x=values[np.argmax(test_scores)], color='red', linestyle=':', linewidth=2, label='optimal C')
     ax.legend()
 
     plt.show()
@@ -178,7 +172,7 @@ if __name__ == "__main__":
 
     if TEST_KNN_UNMODIFIED:
         start = time.perf_counter()
-        k_values, train_scores, val_scores, _ = train_KNN(X_train, y_train, X_val, y_val)
+        k_values, train_scores, val_scores = train_KNN(X_train, y_train, X_val, y_val)
         end = time.perf_counter()
         print("Unmodified KNN")
         print(f"Training took {end - start:.4f} seconds")
@@ -187,7 +181,7 @@ if __name__ == "__main__":
     if TEST_KNN_SCALED:
         start = time.perf_counter()
         X_train_std, X_val_std = standard_scaler(X_train, X_val)
-        k_values_std, train_scores_std, val_scores_std, _ = train_KNN(X_train_std, y_train, X_val_std, y_val)
+        k_values_std, train_scores_std, val_scores_std = train_KNN(X_train_std, y_train, X_val_std, y_val)
         end = time.perf_counter()
         print("Standard Scaled KNN")
         print(f"Training took {end - start:.4f} seconds")
@@ -195,7 +189,7 @@ if __name__ == "__main__":
 
         start = time.perf_counter()
         X_train_mm, X_val_mm = min_max_scaler(X_train, X_val)
-        k_values_mm, train_scores_mm, val_scores_mm, _ = train_KNN(X_train_mm, y_train, X_val_mm, y_val)
+        k_values_mm, train_scores_mm, val_scores_mm = train_KNN(X_train_mm, y_train, X_val_mm, y_val)
         end = time.perf_counter()
         print("MinMax Scaled KNN")
         print(f"Training took {end - start:.4f} seconds")
@@ -215,7 +209,7 @@ if __name__ == "__main__":
             pca = PCA(dimensions)
             X_train_pca = pca.fit_transform(X_train_std)
             X_val_pca = pca.transform(X_val_std)
-            k_values_pca, train_scores_pca, val_scores_pca, _ = train_KNN(X_train_pca, y_train, X_val_pca, y_val)
+            k_values_pca, train_scores_pca, val_scores_pca = train_KNN(X_train_pca, y_train, X_val_pca, y_val)
             end = time.perf_counter()
 
             print(f"Training took {end - start:.4f} seconds")
