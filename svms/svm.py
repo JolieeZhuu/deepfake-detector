@@ -6,34 +6,11 @@ from sklearn.model_selection import cross_validate, PredefinedSplit
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
 import matplotlib.pyplot as plt
 import pandas as pd
 
-# TODO: test linear, RBF, and Polynomial kernel mapping!!!
 RANDOM_STATE = 42
-
-def standard_scaler(X_train: np.ndarray, 
-                    X_test: np.ndarray):
-    """
-    Standard scales the training set, and normalizes the testing set
-    with respect to the training set's mean and standard deviation.
-
-    Args:
-        X_train (np.ndarray): training set
-        X_test (np.ndarray): testing set
-
-    Returns:
-        (X_train_scaled, X_test_scaled): a tuple containing the results
-        of normalizing the training and testing feature sets.
-    """
-    X_train_mean = np.mean(X_train, axis=0) # average across columns
-    X_train_std = np.std(X_train, axis=0)
-    X_train_scaled = (X_train - X_train_mean) / (X_train_std + 1e-6)
-    
-    # X_test should use training mean and std
-    X_test_scaled = (X_test - X_train_mean) / (X_train_std + 1e-6)
-    
-    return (X_train_scaled, X_test_scaled)
 
 def train_svm_linear(X_train: np.ndarray, 
                      y_train: np.ndarray, 
@@ -60,15 +37,18 @@ def train_svm_linear(X_train: np.ndarray,
     """
     # hyperparameters:
     # - C (reg. constant)
+    
     train_fold = np.full(X_train.shape[0], -1)
     val_fold = np.full(X_val.shape[0], 0)
     test_fold = np.concatenate((train_fold, val_fold))
     pds = PredefinedSplit(test_fold)
     parameters = [
-        {'C': C_values}
+        {'linearsvc__C': C_values}
     ]
-    svm_model = LinearSVC()
-    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True) # default is 5-fold?
+    
+    svm_model = make_pipeline(StandardScaler(), LinearSVC())
+    # GSCV prevents data leakage by doing proper scaling of training/validation under the hood
+    clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True)
     
     X = np.vstack((X_train, X_val))
     y = np.hstack((y_train, y_val))
@@ -114,12 +94,13 @@ def train_svm_rbf(X_train: np.ndarray,
     pds = PredefinedSplit(test_fold)
     parameters = [
         {
-            'C': C_values,
-            'kernel': ['rbf'],
-            'gamma': gamma_values
+            'svc__C': C_values,
+            'svc__kernel': ['rbf'],
+            'svc__gamma': gamma_values
         }
     ]
-    svm_model = SVC()
+    svm_model = make_pipeline(StandardScaler(), SVC())
+    # GSCV prevents data leakage by doing proper scaling of training/validation under the hood
     clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True)
     
     # we need to combine our train+val
@@ -163,14 +144,15 @@ def train_svm_poly(X_train: np.ndarray,
     pds = PredefinedSplit(test_fold)
     parameters = [
         {
-            'C': C_values,
-            'kernel': ['poly'],
-            'gamma': gamma_values,
-            'degree': degrees,
-            'coef0': coef0_values
+            'svc__C': C_values,
+            'svc__kernel': ['poly'],
+            'svc__gamma': gamma_values,
+            'svc__degree': degrees,
+            'svc__coef0': coef0_values
         }
     ]
-    svm_model = SVC()
+    svm_model = make_pipeline(StandardScaler(), SVC())
+    # GSCV prevents data leakage by doing proper scaling of training/validation under the hood
     clf = GridSearchCV(svm_model, parameters, scoring='accuracy', n_jobs=-1, cv=pds, return_train_score=True)
     
     # we need to combine our train+val
@@ -194,16 +176,13 @@ def return_train_test_scores(df: pd.DataFrame, parameter: str):
     """
 
     # test scores
-    series1 = df.groupby([parameter])['mean_test_score'].max() # find the row values associated with these
-    test_scores = series1.to_numpy()
+    series1 = df.groupby([parameter])['mean_test_score'].idxmax() # find the row values associated with maximum test scores
+    test_scores_idx = series1.to_numpy()
     
     # train scores
-    filtered_df = df[df['mean_test_score'].isin(test_scores)] # there may be values that are the same!
+    filtered_df = df.loc[test_scores_idx].sort_values(by=parameter)
     
-    # technically, you should find the exact train scores associated to the C and gamma row
-    series2 = filtered_df.groupby([parameter])['mean_train_score'].max() 
-    train_scores = series2.to_numpy()
-    return train_scores, test_scores
+    return filtered_df['mean_train_score'].to_numpy(), filtered_df['mean_test_score'].to_numpy()
 
 def visualize_train_test_errors(train_scores: np.ndarray, 
                                 test_scores: np.ndarray, 
