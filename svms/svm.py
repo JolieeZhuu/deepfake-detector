@@ -210,7 +210,8 @@ def visualize_train_test_errors(train_scores: np.ndarray,
     plt.xlabel(x_label)
     plt.ylabel('Accuracy')
     plt.title(title)
-    plt.xscale('log')
+    if 'Coef0' not in x_label:
+        plt.xscale('log')
     plt.legend()
 
     plt.show()
