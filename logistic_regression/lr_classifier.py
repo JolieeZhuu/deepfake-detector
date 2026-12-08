@@ -1,73 +1,30 @@
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
-from sklearn.model_selection import cross_validate
-from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import cross_validate, StratifiedKFold
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.kernel_approximation import RBFSampler
 from sklearn.model_selection import GridSearchCV
 from sklearn.pipeline import make_pipeline
 
 import matplotlib.pyplot as plt
-import pandas as pd
 
-def standard_scaler(X_train: np.ndarray, 
-                    X_test: np.ndarray):
-    """
-    Standard scales the training set, and normalizes the testing set
-    with respect to the training set's mean and standard deviation.
-
-    Args:
-        X_train (np.ndarray): training set
-        X_test (np.ndarray): testing set
-
-    Returns:
-        (X_train_scaled, X_test_scaled): a tuple containing the results
-        of normalizing the training and testing feature sets.
-    """
-    
-    X_train_mean = np.mean(X_train, axis=0) # average across columns
-    X_train_std = np.std(X_train, axis=0)
-    X_train_scaled = (X_train - X_train_mean) / (X_train_std + 1e-6)
-    
-    # X_test should use training mean and std
-    X_test_scaled = (X_test - X_train_mean) / (X_train_std + 1e-6)
-    
-    return (X_train_scaled, X_test_scaled)
-
-def min_max_scaler(X_train: np.ndarray, 
-                   X_test: np.ndarray):
-    """
-    Min-max scales the training set, and min-max scales the testing set
-    with respect to the training set's min and max.
-
-    Args:
-        X_train (np.ndarray): training set
-        X_test (np.ndarray): testing set
-
-    Returns:
-        (X_train_scaled, X_test_scaled): a tuple containing the results
-        of scaling the training and testing feature sets.
-    """
-    
-    X_train_min = np.min(X_train, axis=0)
-    X_train_max = np.max(X_train, axis=0)
-    X_train_scaled = (X_train - X_train_min) / (X_train_max - X_train_min + 1e-6)
-    
-    X_test_scaled = (X_test - X_train_min) / (X_train_max - X_train_min + 1e-6)
-    
-    return (X_train_scaled, X_test_scaled)
+RANDOM_STATE = 42
 
 def train_lr(X_train: np.ndarray, 
             y_train: np.ndarray,
-            C_values: np.ndarray):
+            C_values: np.ndarray,
+            scaling: str):
     """
     Trains an LR fit using X_train and y_train, iterating
     through all hyperparameter values specified by C_values.
 
     Args:
         X_train (np.ndarray): training set
-        y_train (np.ndarray): testing set
+        y_train (np.ndarray): training labels
         C_values (np.ndarray): array of C values
+        scaling (str): either 'ss' for Standard Scaling or 'mm' for
+        Min-max Scaling
 
     Returns:
         optimal_C (float): the C value from C_values that achieves
@@ -79,21 +36,27 @@ def train_lr(X_train: np.ndarray,
     
     val_scores = []
     train_scores = []
+    
+    if scaling == 'ss': SCALER = StandardScaler()
+    else: SCALER = MinMaxScaler()
+    
     for C in C_values:
-        lr = LogisticRegression(C=C, max_iter=1000) # default with reg=l2
+        # instead of just calling LR, we need to call the pipeline
+        lr = make_pipeline(SCALER, LogisticRegression(C=C, max_iter=1000))
+        cv = StratifiedKFold(5, shuffle=True, random_state=RANDOM_STATE) # must apply scaling separately for each fold
         
         scores = cross_validate(estimator=lr, 
                                 X=X_train, 
                                 y=y_train, 
                                 scoring='accuracy', 
-                                cv=5,
+                                cv=cv,
                                 return_train_score=True)
         val_scores.append(scores['test_score'].mean())
         train_scores.append(scores['train_score'].mean())
         
     optimal_C = C_values[val_scores.index(np.max(val_scores))]
     
-    final_model = LogisticRegression(C=optimal_C, max_iter=1000)
+    final_model = make_pipeline(SCALER, LogisticRegression(C=optimal_C, max_iter=1000)) # again, apply scaling
     final_model.fit(X=X_train, y=y_train)
     
     # store training results
@@ -104,14 +67,30 @@ def train_lr(X_train: np.ndarray,
     
     return optimal_C, val_scores, training_results
 
-def rbf_pipeline(X_train: np.ndarray, y_train: np.ndarray, C_values: np.ndarray, gamma_values: np.ndarray):
+def train_lr_rbf(X_train: np.ndarray, y_train: np.ndarray, C_values: np.ndarray, gamma_values: np.ndarray):
+    """
+    Train an LR model with RBF feature mapping, using RBFSampler. Iterate through all combinations
+    of hyperparameters from C_values and gamma_values using GridSearchCV. Return the grid containing
+    results of training/validation and the final model.
+
+    Args:
+        X_train (np.ndarray): training set
+        y_train (np.ndarray): training labels
+        C_values (np.ndarray): array of C values
+        gamma_values (np.ndarray): array of gamma values
+
+    Returns:
+        clf (GridSearchCV object): an object containing training/validation 
+        results, best parameters, best scores, and fit times.
+    """
     parameters = {'rbfsampler__gamma': gamma_values, 'logisticregression__C': C_values}
     
-    model_rbf = make_pipeline(StandardScaler(), RBFSampler(random_state=42), LogisticRegression(max_iter=1000))
+    model_rbf = make_pipeline(StandardScaler(), RBFSampler(), LogisticRegression(max_iter=1000))
+    cv = StratifiedKFold(5, shuffle=True, random_state=RANDOM_STATE)
     
-    clf = GridSearchCV(model_rbf, parameters, scoring='accuracy', n_jobs=-1, cv=5, return_train_score=True)
+    clf = GridSearchCV(model_rbf, parameters, scoring='accuracy', n_jobs=-1, cv=cv, return_train_score=True)
     
-    # now we predict
+    # now fit model and send it back to predict
     clf.fit(X_train, y_train)
     return clf
 
